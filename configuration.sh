@@ -504,6 +504,13 @@ vless_reality_grpc_outbound_config() {
 }
 # vless end
 
+_qx_format_host() {
+    case "$1" in
+        *:*) printf "[%s]" "$1" ;;
+        *) printf "%s" "$1" ;;
+    esac
+}
+
 # hysteria2 start
 _hy2_cap_rate() {
     local raw="$1"
@@ -541,10 +548,8 @@ _hy2_emit_client_configs() {
         esac
     fi
 
-    local qx_host="$ip"
-    case "$ip" in
-        *:*) qx_host="[${ip}]" ;;
-    esac
+    local qx_host
+    qx_host=$(_qx_format_host "$ip")
 
     local link="hysteria2://${password}@${ip}:${port}?sni=${reality_sni}&insecure=1&${obfs_query}#${ip}"
 
@@ -669,6 +674,7 @@ anytls_outbound_config() {
             }
         }')
     local xray_outbound=""
+    local qx_cfg="anytls=$(_qx_format_host "$ip"):${port}, password=${password}, over-tls=true, tls-host=${anytls_sni}, udp-relay=true, tag=${ip}"
 
     show_info
 }
@@ -688,6 +694,10 @@ mihomo_mieru() {
     fi
 
     local link="mieru://${username}:${password}@${ip}:${port}?transport=${transport}#${ip}"
+    local qx_cfg=""
+    if [ "$transport" = "TCP" ] || [ "$transport" = "tcp" ]; then
+        qx_cfg="mieru=$(_qx_format_host "$ip"):${port}, username=${username}, password=${password}, fast-open=false, udp-relay=true, udp-over-tcp=true, tag=${ip}"
+    fi
     local clash_cfg="  - name: $ip\n    type: mieru\n    server: '$ip'\n    port: $port\n    udp: true\n    transport: $transport\n    username: $username\n    password: $password\n    multiplexing: MULTIPLEXING_LOW\n    handshake-mode: HANDSHAKE_STANDARD"
 
     show_info

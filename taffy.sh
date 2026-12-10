@@ -4,7 +4,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 stty erase ^?
 
-version="v5.2.3"
+version="v5.2.4"
 
 GH_PROXY="${GH_PROXY:-}"
 
@@ -747,7 +747,15 @@ clash_config() {
     
 }
 
+_qx_format_host() {
+    case "$1" in
+        *:*) printf "[%s]" "$1" ;;
+        *) printf "%s" "$1" ;;
+    esac
+}
+
 qx_config() {
+    qx_cfg=""
     case $protocol_type in
     "vmess_ws")
     qx_cfg="vmess=$domain:443, method=chacha20-poly1305, password=$password, obfs=wss, obfs-host=$domain, obfs-uri=/${ws_path}, tls13=true, fast-open=false, udp-relay=false, tag=$domain"
@@ -765,10 +773,7 @@ qx_config() {
     qx_cfg="vless=$ip:$port, method=none, password=$password, vless-flow=$flow, obfs=over-tls, obfs-host=$domain, reality-base64-pubkey=$public_key, reality-hex-shortid=${short_id}, tag=$ip"
     ;;
     "hysteria2_nodomain"|"hysteria2")
-    _qx_host="$domain"
-    case "$_qx_host" in
-        *:*) _qx_host="[$_qx_host]" ;;
-    esac
+    _qx_host=$(_qx_format_host "$domain")
     if [ "$protocol_type" = "hysteria2_nodomain" ]; then
         _qx_sni="$reality_sni"
         _qx_verify="false"
@@ -781,6 +786,16 @@ qx_config() {
         qx_cfg="${qx_cfg}, salamander-password=${obfs_password}"
     fi
     qx_cfg="${qx_cfg}, tls-host=${_qx_sni}, tls-verification=${_qx_verify}, udp-relay=true, download-bandwidth=${hy2_client_down}, tag=$domain"
+    ;;
+    "anytls")
+    _qx_host=$(_qx_format_host "$domain")
+    qx_cfg="anytls=${_qx_host}:${port}, password=${password}, over-tls=true, tls-host=${anytls_sni}, udp-relay=true, tag=${domain}"
+    ;;
+    "mieru")
+    if [ "$transport" = "TCP" ] || [ "$transport" = "tcp" ]; then
+        _qx_host=$(_qx_format_host "$domain")
+        qx_cfg="mieru=${_qx_host}:${port}, username=${username}, password=${password}, fast-open=false, udp-relay=true, udp-over-tcp=true, tag=${domain}"
+    fi
     ;;
     esac
 }
@@ -1600,6 +1615,7 @@ singbox_anytls() {
 
     anytls_outbound_config
     clash_config
+    qx_config
 }
 
 singbox_vless_reality_h2() {
@@ -1827,6 +1843,7 @@ singbox_anytls_append() {
 
     anytls_outbound_config
     clash_config
+    qx_config
 }
 
 singbox_reality_grpc_append() {
@@ -2242,6 +2259,7 @@ mihomo_anytls() {
     link=""
     anytls_outbound_config
     clash_config
+    qx_config
 }
 
 mihomo_anytls_append() {
@@ -2289,6 +2307,7 @@ mihomo_mieru() {
 
     link="mieru://${username}:${password}@${domain}:${port}?transport=${transport}#${domain}"
     clash_config
+    qx_config
 }
 
 mihomo_mieru_append() {
