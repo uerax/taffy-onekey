@@ -4,7 +4,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 stty erase ^?
 
-version="v5.2.2"
+version="v5.2.3"
 
 GH_PROXY="${GH_PROXY:-}"
 
@@ -764,6 +764,24 @@ qx_config() {
     "reality_tcp")
     qx_cfg="vless=$ip:$port, method=none, password=$password, vless-flow=$flow, obfs=over-tls, obfs-host=$domain, reality-base64-pubkey=$public_key, reality-hex-shortid=${short_id}, tag=$ip"
     ;;
+    "hysteria2_nodomain"|"hysteria2")
+    _qx_host="$domain"
+    case "$_qx_host" in
+        *:*) _qx_host="[$_qx_host]" ;;
+    esac
+    if [ "$protocol_type" = "hysteria2_nodomain" ]; then
+        _qx_sni="$reality_sni"
+        _qx_verify="false"
+    else
+        _qx_sni="$domain"
+        _qx_verify="true"
+    fi
+    qx_cfg="hysteria2=$_qx_host:$port, password=$password"
+    if [ -n "$obfs_password" ]; then
+        qx_cfg="${qx_cfg}, salamander-password=${obfs_password}"
+    fi
+    qx_cfg="${qx_cfg}, tls-host=${_qx_sni}, tls-verification=${_qx_verify}, udp-relay=true, download-bandwidth=${hy2_client_down}, tag=$domain"
+    ;;
     esac
 }
 
@@ -1493,6 +1511,7 @@ _hy2_finalize_client_info() {
 
     singbox_hy2_outbound_config
     clash_config
+    qx_config
 }
 
 singbox_hy2() {

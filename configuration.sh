@@ -527,12 +527,28 @@ _hy2_emit_client_configs() {
 
     local obfs_query="obfs=none"
     local clash_obfs=""
+    local qx_obfs=""
     if [ -n "$obfs_type" ] && [ -n "$obfs_password" ]; then
         obfs_query="obfs=${obfs_type}&obfs-password=${obfs_password}"
         clash_obfs="\n    obfs: ${obfs_type}\n    obfs-password: ${obfs_password}"
+        case "$obfs_type" in
+            salamander)
+                qx_obfs=", salamander-password=${obfs_password}"
+                ;;
+            gecko)
+                qx_obfs=", gecko-password=${obfs_password}"
+                ;;
+        esac
     fi
 
+    local qx_host="$ip"
+    case "$ip" in
+        *:*) qx_host="[${ip}]" ;;
+    esac
+
     local link="hysteria2://${password}@${ip}:${port}?sni=${reality_sni}&insecure=1&${obfs_query}#${ip}"
+
+    local qx_cfg="hysteria2=${qx_host}:${port}, password=${password}${qx_obfs}, tls-host=${reality_sni}, tls-verification=false, udp-relay=true, download-bandwidth=${client_down}, tag=${ip}"
 
     local clash_cfg="  - name: $ip\n    type: hysteria2\n    server: '$ip'\n    port: $port\n    up: ${client_up} Mbps\n    down: ${client_down} Mbps\n    password: $password${clash_obfs}\n    sni: ${reality_sni}\n    skip-cert-verify: true\n    alpn:\n      - h3"
 
