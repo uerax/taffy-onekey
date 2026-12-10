@@ -4,7 +4,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 stty erase ^?
 
-version="v5.2.1"
+version="v5.2.2"
 
 GH_PROXY="${GH_PROXY:-}"
 
@@ -116,6 +116,9 @@ ss_method=""
 anytls_sni="www.rust-lang.org"
 reality_sni="docs.oracle.com"
 short_id=""
+obfs_password=""
+hy2_client_up="15"
+hy2_client_down="70"
 
 xray_outbound=""
 
@@ -546,9 +549,15 @@ clash_config() {
     type: hysteria2
     server: '$domain'
     port: $port
-    up: 50 Mbps
-    down: 200 Mbps
-    password: $password
+    up: ${hy2_client_up} Mbps
+    down: ${hy2_client_down} Mbps
+    password: $password"
+    if [ -n "$obfs_password" ]; then
+        clash_cfg="${clash_cfg}
+    obfs: salamander
+    obfs-password: ${obfs_password}"
+    fi
+    clash_cfg="${clash_cfg}
     sni: ${reality_sni}
     skip-cert-verify: true
     alpn:
@@ -582,9 +591,15 @@ clash_config() {
     type: hysteria2
     server: '$domain'
     port: $port
-    up: 50 Mbps
-    down: 200 Mbps
-    password: $password
+    up: ${hy2_client_up} Mbps
+    down: ${hy2_client_down} Mbps
+    password: $password"
+    if [ -n "$obfs_password" ]; then
+        clash_cfg="${clash_cfg}
+    obfs: salamander
+    obfs-password: ${obfs_password}"
+    fi
+    clash_cfg="${clash_cfg}
     alpn:
     - h3"
     ;;
@@ -1174,10 +1189,15 @@ singbox_hy2_outbound_config() {
         --argjson port "${port:-0}" \
         --arg password "$password" \
         --arg sni "$reality_sni" \
+        --argjson up_mbps "${hy2_client_up:-15}" \
+        --argjson down_mbps "${hy2_client_down:-70}" \
+        --arg obfs_password "${obfs_password}" \
         '{
             type: "hysteria2",
             server: $ip,
             server_port: $port,
+            up_mbps: $up_mbps,
+            down_mbps: $down_mbps,
             tls: {
                 enabled: true,
                 disable_sni: false,
@@ -1186,7 +1206,7 @@ singbox_hy2_outbound_config() {
                 utls: { enabled: false, fingerprint: "chrome" }
             },
             password: $password
-        }')
+        } + (if $obfs_password != "" then { obfs: { type: "salamander", password: $obfs_password } } else {} end)')
 }
 
 anytls_outbound_config() {
@@ -1462,6 +1482,19 @@ singbox_routing_set() {
     esac
 }
 
+_hy2_gen_secrets() {
+    password=$(tr -cd '0-9A-Za-z' < /dev/urandom | fold -w50 | head -n1)
+    obfs_password=$(tr -cd '0-9A-Za-z' < /dev/urandom | fold -w32 | head -n1)
+}
+
+_hy2_finalize_client_info() {
+    protocol_type="hysteria2_nodomain"
+    link="hysteria2://${password}@${domain}:${port}?sni=${reality_sni}&insecure=1&obfs=salamander&obfs-password=${obfs_password}#${domain}"
+
+    singbox_hy2_outbound_config
+    clash_config
+}
+
 singbox_hy2() {
     set_port
     port_check $port
@@ -1469,12 +1502,13 @@ singbox_hy2() {
     domain="${ip}"
     _ensure_self_signed_tls "${singbox_cfg_path}" "${reality_sni}"
 
-    password=$(tr -cd '0-9A-Za-z' < /dev/urandom | fold -w50 | head -n1)
+    _hy2_gen_secrets
 
     wget -q ${singbox_hysteria2_url} -O config.json
     judge "配置文件下载"
 
     sed -i "s~\${password}~$password~" config.json
+    sed -i "s~\${obfs_password}~$obfs_password~" config.json
     sed -i "s~114514~$port~" config.json
 
     mv config.json ${singbox_cfg}
@@ -1483,11 +1517,7 @@ singbox_hy2() {
 
     service_apply sing-box
 
-    protocol_type="hysteria2_nodomain"
-    link="hysteria2://${password}@${domain}:${port}?sni=${reality_sni}&insecure=1&obfs=none#${domain}"
-
-    singbox_hy2_outbound_config
-    clash_config
+    _hy2_finalize_client_info
 }
 
 _ensure_self_signed_tls() {
@@ -1742,21 +1772,18 @@ singbox_hy2_append() {
     # 复用已有证书，避免冲掉 anytls/hy2 共用私钥
     _ensure_self_signed_tls "${singbox_cfg_path}" "${reality_sni}"
 
-    password=$(tr -cd '0-9A-Za-z' < /dev/urandom | fold -w50 | head -n1)
+    _hy2_gen_secrets
 
     wget -q ${singbox_hysteria2_append_url} -O append.json
     judge "配置文件下载"
 
     sed -i "s~\${password}~$password~" append.json
+    sed -i "s~\${obfs_password}~$obfs_password~" append.json
     sed -i "s~114514~$port~" append.json
 
     singbox_merge_append
 
-    protocol_type="hysteria2_nodomain"
-    link="hysteria2://${password}@${domain}:${port}?sni=${reality_sni}&insecure=1&obfs=none#${domain}"
-
-    singbox_hy2_outbound_config
-    clash_config
+    _hy2_finalize_client_info
 }
 
 singbox_anytls_append() {
@@ -2150,14 +2177,13 @@ mihomo_hysteria2() {
     domain=$ip
     _ensure_self_signed_tls "${mihomo_cfg}" "${reality_sni}"
 
-    protocol_type="hysteria2_nodomain"
-
-    password=$(tr -cd '0-9A-Za-z' < /dev/urandom | fold -w50 | head -n1)
+    _hy2_gen_secrets
 
     wget -q ${mihomo_hysteria2_url} -O tmp.yaml
     judge "Mihomo Hysteria2 配置文件下载"
 
     sed -i "s~\${password}~$password~" tmp.yaml
+    sed -i "s~\${obfs_password}~$obfs_password~" tmp.yaml
     sed -i "s~\${ip}~$ip~" tmp.yaml
     sed -i "s~\${port}~$port~" tmp.yaml
 
@@ -2167,9 +2193,7 @@ mihomo_hysteria2() {
 
     service_apply mihomo
 
-    link="hysteria2://${password}@${domain}:${port}?sni=${reality_sni}&insecure=1&obfs=none#${domain}"
-    singbox_hy2_outbound_config
-    clash_config
+    _hy2_finalize_client_info
 }
 
 mihomo_anytls() {

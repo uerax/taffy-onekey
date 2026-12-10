@@ -505,6 +505,40 @@ vless_reality_grpc_outbound_config() {
 # vless end
 
 # hysteria2 start
+_hy2_cap_rate() {
+    local raw="$1"
+    local cap="$2"
+    local num
+    num=$(printf "%s" "$raw" | sed 's/[^0-9].*//')
+    if [ -n "$num" ] && [ "$num" -gt 0 ] 2>/dev/null && [ "$num" -lt "$cap" ] 2>/dev/null; then
+        printf "%s" "$num"
+    else
+        printf "%s" "$cap"
+    fi
+}
+
+_hy2_emit_client_configs() {
+    local client_up
+    local client_down
+    client_up=$(_hy2_cap_rate "$down" 15)
+    client_down=$(_hy2_cap_rate "$up" 70)
+    [ "$obfs_type" = "null" ] && obfs_type=""
+    [ "$obfs_password" = "null" ] && obfs_password=""
+
+    local obfs_query="obfs=none"
+    local clash_obfs=""
+    if [ -n "$obfs_type" ] && [ -n "$obfs_password" ]; then
+        obfs_query="obfs=${obfs_type}&obfs-password=${obfs_password}"
+        clash_obfs="\n    obfs: ${obfs_type}\n    obfs-password: ${obfs_password}"
+    fi
+
+    local link="hysteria2://${password}@${ip}:${port}?sni=${reality_sni}&insecure=1&${obfs_query}#${ip}"
+
+    local clash_cfg="  - name: $ip\n    type: hysteria2\n    server: '$ip'\n    port: $port\n    up: ${client_up} Mbps\n    down: ${client_down} Mbps\n    password: $password${clash_obfs}\n    sni: ${reality_sni}\n    skip-cert-verify: true\n    alpn:\n      - h3"
+
+    singbox_hy2_outbound_config "$client_up" "$client_down" "$obfs_type" "$obfs_password"
+}
+
 singbox_hy2() {
     local item="$1"
     local type=$(printf "%s" "$item" | jq -r '.type')
@@ -512,12 +546,12 @@ singbox_hy2() {
     local up=$(printf "%s" "$item" | jq -r '.up_mbps')
     local down=$(printf "%s" "$item" | jq -r '.down_mbps')
     local password=$(printf "%s" "$item" | jq -r '.users[0].password')
+    local obfs_type
+    local obfs_password
+    obfs_type=$(printf "%s" "$item" | jq -r '.obfs.type // ""')
+    obfs_password=$(printf "%s" "$item" | jq -r '.obfs.password // ""')
 
-    local link="hysteria2://${password}@${ip}:${port}?sni=${reality_sni}&insecure=1&obfs=none#${ip}"
-
-    local clash_cfg="  - name: $ip\n    type: hysteria2\n    server: '$ip'\n    port: $port\n    up: $down Mbps\n    down: $up Mbps\n    password: $password\n    sni: ${reality_sni}\n    skip-cert-verify: true\n    alpn:\n      - h3"
-
-    singbox_hy2_outbound_config
+    _hy2_emit_client_configs
 }
 
 mihomo_hy2() {
@@ -528,25 +562,35 @@ mihomo_hy2() {
     local up=$(yq -r ".listeners[$i].up" $mihomo_cfg)
     local down=$(yq -r ".listeners[$i].down" $mihomo_cfg)
     local password=$(yq -r ".listeners[$i].users.user1" $mihomo_cfg)
+    local obfs_type
+    local obfs_password
+    obfs_type=$(yq -r ".listeners[$i].obfs // \"\"" $mihomo_cfg)
+    obfs_password=$(yq -r ".listeners[$i].\"obfs-password\" // \"\"" $mihomo_cfg)
 
-    local link="hysteria2://${password}@${ip}:${port}?sni=${reality_sni}&insecure=1&obfs=none#${ip}"
-
-    local clash_cfg="  - name: $ip\n    type: hysteria2\n    server: '$ip'\n    port: $port\n    up: $down Mbps\n    down: $up Mbps\n    password: $password\n    sni: ${reality_sni}\n    skip-cert-verify: true\n    alpn:\n      - h3"
-
-    singbox_hy2_outbound_config
+    _hy2_emit_client_configs
 }
 
 singbox_hy2_outbound_config() {
+    local up_mbps="${1:-15}"
+    local down_mbps="${2:-70}"
+    local obfs_type="${3:-}"
+    local obfs_password="${4:-}"
     local singbox_outbound
     singbox_outbound=$(jq -n \
         --arg ip "$ip" \
         --argjson port "${port:-0}" \
         --arg password "$password" \
         --arg sni "$reality_sni" \
+        --argjson up_mbps "${up_mbps:-15}" \
+        --argjson down_mbps "${down_mbps:-70}" \
+        --arg obfs_type "$obfs_type" \
+        --arg obfs_password "$obfs_password" \
         '{
             type: "hysteria2",
             server: $ip,
             server_port: $port,
+            up_mbps: $up_mbps,
+            down_mbps: $down_mbps,
             tls: {
                 enabled: true,
                 disable_sni: false,
@@ -555,7 +599,7 @@ singbox_hy2_outbound_config() {
                 utls: { enabled: false, fingerprint: "chrome" }
             },
             password: $password
-        }')
+        } + (if $obfs_type != "" and $obfs_password != "" then { obfs: { type: $obfs_type, password: $obfs_password } } else {} end)')
 
     show_info
 }

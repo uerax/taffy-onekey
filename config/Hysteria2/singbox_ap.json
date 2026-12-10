@@ -5,7 +5,11 @@
             "listen": "::",
             "listen_port": 114514,
             "up_mbps": 200,
-            "down_mbps": 50,
+            "down_mbps": 200,
+            "obfs": {
+                "type": "salamander",
+                "password": "${obfs_password}"
+            },
             "users": [
                 {
                     "password": "${password}"

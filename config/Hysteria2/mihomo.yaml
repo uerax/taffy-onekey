@@ -6,6 +6,10 @@
   users:
     user1: "${password}"
   up: 200
-  down: 50
+  down: 200
+  obfs: salamander
+  obfs-password: "${obfs_password}"
+  alpn:
+    - h3
   certificate: /etc/mihomo/server.crt
   private-key: /etc/mihomo/server.key
