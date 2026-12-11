@@ -780,7 +780,7 @@ qx_config() {
     qx_cfg="trojan=$ip:$port, password=$password, tag=$ip"
     ;;
     "trojan_reality")
-    qx_cfg="trojan=$ip:$port, password=$password, reality-base64-pubkey=$public_key, reality-hex-shortid=${short_id}, udp-relay=true, tag=$ip"
+    qx_cfg="trojan=$ip:$port, password=$password, over-tls=true, tls-host=$reality_sni, reality-base64-pubkey=$public_key, reality-hex-shortid=${short_id}, udp-relay=true, tag=$ip"
     ;;
     "shadowsocket")
     qx_cfg="shadowsocks=$domain:$port, method=$ss_method, password=$password, tag=$domain"

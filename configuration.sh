@@ -697,7 +697,7 @@ mihomo_trojan_reality() {
 
     local link=""
     local clash_cfg="  - name: $ip\n    type: trojan\n    server: '$ip'\n    port: $port\n    password: $password\n    sni: $domain\n    skip-cert-verify: true\n    reality-opts:\n      public-key: $pubkey\n      short-id: $shortId"
-    local qx_cfg="trojan=$ip:$port, password=$password, reality-base64-pubkey=$pubkey, reality-hex-shortid=$shortId, udp-relay=true, tag=$ip"
+    local qx_cfg="trojan=$ip:$port, password=$password, over-tls=true, tls-host=$domain, reality-base64-pubkey=$pubkey, reality-hex-shortid=$shortId, udp-relay=true, tag=$ip"
 
     show_info
 }
