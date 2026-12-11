@@ -654,6 +654,54 @@ mihomo_anytls() {
     anytls_outbound_config
 }
 
+mihomo_reality_public_key() {
+    local private_key="$1"
+    local temp_dir
+    local public_key
+
+    command -v openssl >/dev/null 2>&1 || return 1
+    private_key=$(printf "%s" "$private_key" | tr '_-' '/+')
+    case $((${#private_key} % 4)) in
+        1) return 1 ;;
+        2) private_key="${private_key}==" ;;
+        3) private_key="${private_key}=" ;;
+    esac
+
+    temp_dir=$(mktemp -d) || return 1
+    {
+        printf '\060\056\002\001\000\060\005\006\003\053\145\156\004\042\004\040'
+        printf "%s" "$private_key" | openssl base64 -d -A 2>/dev/null
+    } > "$temp_dir/private.der"
+
+    if openssl pkey -inform DER -in "$temp_dir/private.der" -pubout -outform DER -out "$temp_dir/public.der" 2>/dev/null; then
+        public_key=$(dd if="$temp_dir/public.der" bs=1 skip=12 2>/dev/null | openssl base64 -A 2>/dev/null | tr '+/' '-_' | tr -d '=')
+    fi
+    rm -rf "$temp_dir"
+    [ -n "$public_key" ] || return 1
+    printf "%s" "$public_key"
+}
+
+mihomo_trojan_reality() {
+    local i="$1"
+    local port=$(yq -r ".listeners[$i].port" $mihomo_cfg)
+    local password=$(yq -r ".listeners[$i].users[0].password" $mihomo_cfg)
+    local private_key=$(yq -r ".listeners[$i].reality-config.private-key" $mihomo_cfg)
+    local domain=$(yq -r ".listeners[$i].reality-config.server-names[0]" $mihomo_cfg)
+    local shortId=$(yq -r ".listeners[$i].reality-config.short-id[0]" $mihomo_cfg)
+    local pubkey=$(mihomo_reality_public_key "$private_key")
+
+    if [ -z "$pubkey" ] || [ "$pubkey" = "null" ]; then
+        warn "无法从 Trojan REALITY 私钥派生公钥，跳过客户端配置"
+        return
+    fi
+
+    local link=""
+    local clash_cfg="  - name: $ip\n    type: trojan\n    server: '$ip'\n    port: $port\n    password: $password\n    sni: $domain\n    skip-cert-verify: true\n    reality-opts:\n      public-key: $pubkey\n      short-id: $shortId"
+    local qx_cfg="trojan=$ip:$port, password=$password, reality-base64-pubkey=$pubkey, reality-hex-shortid=$shortId, udp-relay=true, tag=$ip"
+
+    show_info
+}
+
 anytls_outbound_config() {
     local singbox_outbound
     singbox_outbound=$(jq -n \
@@ -789,6 +837,11 @@ mihomo_range() {
                 ;;
             "vless")
                 mihomo_vless "$i"
+                ;;
+            "trojan")
+                if [ "$(yq -r ".listeners[$i].reality-config" $mihomo_cfg)" != "null" ]; then
+                    mihomo_trojan_reality "$i"
+                fi
                 ;;
             "hysteria2")
                 mihomo_hy2 "$i"

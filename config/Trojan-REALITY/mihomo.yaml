@@ -1,0 +1,15 @@
+
+- name: 'trojan-reality-${name}'
+  type: trojan
+  port: ${port}
+  listen: "::"
+  users:
+    - username: taffy
+      password: ${password}
+  reality-config:
+    dest: ${reality_sni}:443
+    private-key: ${privateKey}
+    short-id:
+      - "${shortId}"
+    server-names:
+      - ${reality_sni}

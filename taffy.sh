@@ -4,7 +4,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 stty erase ^?
 
-version="v5.2.4"
+version="v5.2.5"
 
 GH_PROXY="${GH_PROXY:-}"
 
@@ -97,6 +97,7 @@ mihomo_ss_config_url="${GH_PROXY}https://raw.githubusercontent.com/uerax/taffy-o
 
 mihomo_vless_reality_grpc_url="${GH_PROXY}https://raw.githubusercontent.com/uerax/taffy-onekey/master/config/REALITY-GRPC/mihomo.yaml"
 mihomo_vless_reality_tcp_url="${GH_PROXY}https://raw.githubusercontent.com/uerax/taffy-onekey/master/config/REALITY-TCP/mihomo.yaml"
+mihomo_trojan_reality_url="${GH_PROXY}https://raw.githubusercontent.com/uerax/taffy-onekey/master/config/Trojan-REALITY/mihomo.yaml"
 
 mihomo_redirect_config_url="${GH_PROXY}https://raw.githubusercontent.com/uerax/taffy-onekey/master/config/Redirect/mihomo.yaml"
 
@@ -661,6 +662,18 @@ clash_config() {
     port: $port
     password: $password"
     ;;
+    "trojan_reality")
+    clash_cfg="  - name: $ip
+    type: trojan
+    server: '$ip'
+    port: $port
+    password: $password
+    sni: $reality_sni
+    skip-cert-verify: true
+    reality-opts:
+      public-key: $public_key
+      short-id: ${short_id}"
+    ;;
     "trojan_tcp")
     clash_cfg="  - name: $domain
     type: trojan
@@ -765,6 +778,9 @@ qx_config() {
     ;;
     "trojan")
     qx_cfg="trojan=$ip:$port, password=$password, tag=$ip"
+    ;;
+    "trojan_reality")
+    qx_cfg="trojan=$ip:$port, password=$password, reality-base64-pubkey=$public_key, reality-hex-shortid=${short_id}, udp-relay=true, tag=$ip"
     ;;
     "shadowsocket")
     qx_cfg="shadowsocks=$domain:$port, method=$ss_method, password=$password, tag=$domain"
@@ -2206,6 +2222,39 @@ mihomo_vless_reality_tcp() {
 
 }
 
+mihomo_trojan_reality() {
+    set_port
+    port_check $port
+
+    password=$(tr -cd '0-9A-Za-z' < /dev/urandom | fold -w32 | head -n1)
+    domain="$reality_sni"
+    keys=$(mihomo generate reality-keypair)
+    parse_x25519_keys "$keys"
+    gen_short_id
+    get_public_ip
+
+    wget -q ${mihomo_trojan_reality_url} -O tmp.yaml
+    judge "Mihomo Trojan Reality 配置文件下载"
+
+    sed -i "s~\${password}~$password~" tmp.yaml
+    sed -i "s~\${name}~$ip~" tmp.yaml
+    sed -i "s~\${privateKey}~$private_key~" tmp.yaml
+    sed -i "s~\${shortId}~$short_id~" tmp.yaml
+    sed -i "s~\${port}~$port~" tmp.yaml
+    sed -i "s~\${reality_sni}~$reality_sni~" tmp.yaml
+
+    cp ${mihomo_cfg}/config.yaml ${mihomo_cfg}/bak.yaml
+    cat tmp.yaml >> ${mihomo_cfg}/config.yaml
+    rm tmp.yaml
+
+    protocol_type="trojan_reality"
+    service_apply mihomo
+
+    clash_config
+    qx_config
+    link=""
+}
+
 mihomo_hysteria2() {
     set_port
     port_check $port
@@ -2825,6 +2874,7 @@ mihomo_select() {
     menu_item "5" "redirect" "$Green"
     menu_item "6" "anytls" "$Cyan"
     menu_item "7" "mieru" "$Cyan"
+    menu_item "8" "trojan-reality" "$Cyan"
     menu_item "q" "不装了" "$Red"
 
     printf "${Purple}-------------------------------- ${Font}\n\n"
@@ -2856,6 +2906,9 @@ mihomo_select() {
     7)
         mihomo_mieru
         ;;
+    8)
+        mihomo_trojan_reality
+        ;;
     q)
         exit
         ;;
@@ -2880,6 +2933,7 @@ select_mihomo_append_type() {
     menu_item "5" "redirect" "$Green"
     menu_item "6" "anytls" "$Cyan"
     menu_item "7" "mieru" "$Cyan"
+    menu_item "8" "trojan-reality" "$Cyan"
     menu_item "q" "不装了" "$Red"
 
     printf "${Purple}-------------------------------- ${Font}\n\n"
@@ -2912,6 +2966,9 @@ select_mihomo_append_type() {
         ;;
     7)
         mihomo_mieru_append
+        ;;
+    8)
+        mihomo_trojan_reality
         ;;
     q)
         exit
